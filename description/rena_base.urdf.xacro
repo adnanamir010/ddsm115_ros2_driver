@@ -1,0 +1,148 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="rena_base">
+
+  <!-- Arguments -->
+  <xacro:arg name="use_mock_hardware" default="false" />
+  <xacro:arg name="serial_port" default="/dev/ttyACM0" />
+
+  <!-- Robot geometry -->
+  <xacro:property name="wheel_radius" value="0.0575" />
+  <xacro:property name="wheel_width" value="0.04" />
+  <xacro:property name="wheel_separation" value="0.3" />
+  <xacro:property name="wheel_base" value="0.25" />
+  <xacro:property name="base_width" value="0.28" />
+  <xacro:property name="base_length" value="0.30" />
+  <xacro:property name="base_height" value="0.10" />
+
+  <!-- Base link -->
+  <link name="base_link">
+    <visual>
+      <geometry>
+        <box size="${base_length} ${base_width} ${base_height}" />
+      </geometry>
+      <origin xyz="0 0 ${base_height/2 + wheel_radius}" rpy="0 0 0" />
+      <material name="grey">
+        <color rgba="0.5 0.5 0.5 1.0" />
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="${base_length} ${base_width} ${base_height}" />
+      </geometry>
+      <origin xyz="0 0 ${base_height/2 + wheel_radius}" rpy="0 0 0" />
+    </collision>
+    <inertial>
+      <mass value="5.0" />
+      <inertia ixx="0.05" ixy="0" ixz="0" iyy="0.05" iyz="0" izz="0.05" />
+    </inertial>
+  </link>
+
+  <!-- Wheel macro -->
+  <xacro:macro name="wheel" params="name x_offset y_offset">
+    <link name="${name}_link">
+      <visual>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}" />
+        </geometry>
+        <material name="black">
+          <color rgba="0.1 0.1 0.1 1.0" />
+        </material>
+      </visual>
+      <collision>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}" />
+        </geometry>
+      </collision>
+      <inertial>
+        <mass value="0.5" />
+        <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001" />
+      </inertial>
+    </link>
+
+    <joint name="${name}_joint" type="continuous">
+      <parent link="base_link" />
+      <child link="${name}_link" />
+      <origin xyz="${x_offset} ${y_offset} ${wheel_radius}" rpy="${-pi/2} 0 0" />
+      <axis xyz="0 0 1" />
+    </joint>
+  </xacro:macro>
+
+  <!-- 4 wheels -->
+  <xacro:wheel name="left_front_wheel" x_offset="${wheel_base/2}" y_offset="${wheel_separation/2}" />
+  <xacro:wheel name="left_rear_wheel" x_offset="${-wheel_base/2}" y_offset="${wheel_separation/2}" />
+  <xacro:wheel name="right_front_wheel" x_offset="${wheel_base/2}" y_offset="${-wheel_separation/2}" />
+  <xacro:wheel name="right_rear_wheel" x_offset="${-wheel_base/2}" y_offset="${-wheel_separation/2}" />
+
+  <!-- ros2_control -->
+  <xacro:if value="$(arg use_mock_hardware)">
+    <ros2_control name="ddsm115_hardware" type="system">
+      <hardware>
+        <plugin>mock_components/GenericSystem</plugin>
+      </hardware>
+
+      <joint name="left_front_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+      </joint>
+      <joint name="left_rear_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+      </joint>
+      <joint name="right_front_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+      </joint>
+      <joint name="right_rear_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+      </joint>
+    </ros2_control>
+  </xacro:if>
+
+  <xacro:unless value="$(arg use_mock_hardware)">
+    <ros2_control name="ddsm115_hardware" type="system">
+      <hardware>
+        <plugin>ddsm115_ros2_driver/DDSM115Hardware</plugin>
+        <param name="port">$(arg serial_port)</param>
+        <param name="baudrate">115200</param>
+        <param name="heartbeat_ms">2000</param>
+        <param name="acceleration">3</param>
+        <param name="overtemp_threshold">80.0</param>
+      </hardware>
+
+      <joint name="left_front_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+        <param name="motor_id">1</param>
+        <param name="direction">1</param>
+      </joint>
+      <joint name="left_rear_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+        <param name="motor_id">2</param>
+        <param name="direction">1</param>
+      </joint>
+      <joint name="right_front_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+        <param name="motor_id">3</param>
+        <param name="direction">-1</param>
+      </joint>
+      <joint name="right_rear_wheel_joint">
+        <command_interface name="velocity" />
+        <state_interface name="position" />
+        <state_interface name="velocity" />
+        <param name="motor_id">4</param>
+        <param name="direction">-1</param>
+      </joint>
+    </ros2_control>
+  </xacro:unless>
+
+</robot>

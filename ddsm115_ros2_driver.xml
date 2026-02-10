@@ -1,0 +1,10 @@
+<library path="ddsm115_ros2_driver">
+  <class name="ddsm115_ros2_driver/DDSM115Hardware"
+         type="ddsm115_ros2_driver::DDSM115Hardware"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      Hardware interface for Waveshare DDSM115 hub motors via DDSM Driver HAT (A) ESP32 JSON serial protocol.
+      Supports 4-wheel skid-steer with velocity control and encoder position feedback.
+    </description>
+  </class>
+</library>
