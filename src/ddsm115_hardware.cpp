@@ -70,10 +70,10 @@ CallbackReturn DDSM115Hardware::on_init(const HardwareInfo & info)
       return CallbackReturn::ERROR;
     }
 
-    if (joint.state_interfaces.size() != 2) {
+    if (joint.state_interfaces.size() < 2) {
       RCLCPP_ERROR(
         rclcpp::get_logger("DDSM115Hardware"),
-        "Joint '%s' must have exactly 2 state interfaces (position, velocity)",
+        "Joint '%s' must have at least 2 state interfaces (position, velocity)",
         joint.name.c_str());
       return CallbackReturn::ERROR;
     }
@@ -174,9 +174,10 @@ CallbackReturn DDSM115Hardware::on_activate(
     wheel.position = 0.0;
     wheel.velocity = 0.0;
     wheel.velocity_command = 0.0;
+    wheel.temperature_d = 0.0;
+    wheel.torque_current_d = 0.0;
+    wheel.error_code_d = 0.0;
     wheel.last_raw_pos = -1;
-    wheel.temperature = 0;
-    wheel.error = 0;
   }
 
   temp_query_counter_ = 0;
@@ -212,6 +213,12 @@ std::vector<StateInterface> DDSM115Hardware::export_state_interfaces()
       wheel.name, hardware_interface::HW_IF_POSITION, &wheel.position);
     interfaces.emplace_back(
       wheel.name, hardware_interface::HW_IF_VELOCITY, &wheel.velocity);
+    interfaces.emplace_back(
+      wheel.name, "temperature", &wheel.temperature_d);
+    interfaces.emplace_back(
+      wheel.name, "torque_current", &wheel.torque_current_d);
+    interfaces.emplace_back(
+      wheel.name, "error_code", &wheel.error_code_d);
   }
   return interfaces;
 }
@@ -233,18 +240,19 @@ return_type DDSM115Hardware::read(
   // Periodically query temperature for one motor (round-robin).
   temp_query_counter_++;
   if (temp_query_counter_ >= kTempQueryInterval && serial_ && serial_->is_open()) {
-    int wheel_idx = (temp_query_counter_ / kTempQueryInterval) % static_cast<int>(wheels_.size());
     temp_query_counter_ = 0;
+    int wheel_idx = temp_query_wheel_;
+    temp_query_wheel_ = (temp_query_wheel_ + 1) % static_cast<int>(wheels_.size());
 
     auto & wheel = wheels_[wheel_idx];
     auto fb = serial_->get_info(wheel.motor_id);
     if (fb.has_value() && fb->has_temperature) {
-      wheel.temperature = fb->temperature;
-      if (static_cast<double>(wheel.temperature) > overtemp_threshold_) {
+      wheel.temperature_d = static_cast<double>(fb->temperature);
+      if (wheel.temperature_d > overtemp_threshold_) {
         RCLCPP_WARN(
           rclcpp::get_logger("DDSM115Hardware"),
-          "Motor %d (%s) over-temperature: %d°C (threshold: %.0f°C)",
-          wheel.motor_id, wheel.name.c_str(), wheel.temperature, overtemp_threshold_);
+          "Motor %d (%s) over-temperature: %.0f°C (threshold: %.0f°C)",
+          wheel.motor_id, wheel.name.c_str(), wheel.temperature_d, overtemp_threshold_);
       }
     }
   }
@@ -258,7 +266,7 @@ return_type DDSM115Hardware::write(
   if (!serial_ || !serial_->is_open()) {
     RCLCPP_ERROR_THROTTLE(
       rclcpp::get_logger("DDSM115Hardware"),
-      *rclcpp::Clock::make_shared(), 5000,
+      steady_clock_, 5000,
       "Serial port not open, cannot write");
     return return_type::ERROR;
   }
@@ -276,7 +284,7 @@ return_type DDSM115Hardware::write(
     if (!fb.has_value()) {
       RCLCPP_WARN_THROTTLE(
         rclcpp::get_logger("DDSM115Hardware"),
-        *rclcpp::Clock::make_shared(), 2000,
+        steady_clock_, 2000,
         "No feedback from motor %d (%s)", wheel.motor_id, wheel.name.c_str());
       continue;
     }
@@ -289,14 +297,17 @@ return_type DDSM115Hardware::write(
       update_position(wheel, fb->position);
     }
 
+    // Update torque current
+    wheel.torque_current_d = static_cast<double>(fb->torque);
+
     // Track errors
-    if (fb->error != 0 && fb->error != wheel.error) {
+    if (fb->error != 0 && static_cast<int>(wheel.error_code_d) != fb->error) {
       RCLCPP_WARN(
         rclcpp::get_logger("DDSM115Hardware"),
         "Motor %d (%s) error code: 0x%02X",
         wheel.motor_id, wheel.name.c_str(), fb->error);
     }
-    wheel.error = fb->error;
+    wheel.error_code_d = static_cast<double>(fb->error);
   }
 
   return return_type::OK;

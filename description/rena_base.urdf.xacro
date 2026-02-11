@@ -118,6 +118,9 @@
         <command_interface name="velocity" />
         <state_interface name="position" />
         <state_interface name="velocity" />
+        <state_interface name="temperature" />
+        <state_interface name="torque_current" />
+        <state_interface name="error_code" />
         <param name="motor_id">1</param>
         <param name="direction">1</param>
       </joint>
@@ -125,6 +128,9 @@
         <command_interface name="velocity" />
         <state_interface name="position" />
         <state_interface name="velocity" />
+        <state_interface name="temperature" />
+        <state_interface name="torque_current" />
+        <state_interface name="error_code" />
         <param name="motor_id">2</param>
         <param name="direction">1</param>
       </joint>
@@ -132,6 +138,9 @@
         <command_interface name="velocity" />
         <state_interface name="position" />
         <state_interface name="velocity" />
+        <state_interface name="temperature" />
+        <state_interface name="torque_current" />
+        <state_interface name="error_code" />
         <param name="motor_id">3</param>
         <param name="direction">-1</param>
       </joint>
@@ -139,6 +148,9 @@
         <command_interface name="velocity" />
         <state_interface name="position" />
         <state_interface name="velocity" />
+        <state_interface name="temperature" />
+        <state_interface name="torque_current" />
+        <state_interface name="error_code" />
         <param name="motor_id">4</param>
         <param name="direction">-1</param>
       </joint>

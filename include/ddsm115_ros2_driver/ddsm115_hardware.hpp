@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "hardware_interface/system_interface.hpp"
+#include "rclcpp/clock.hpp"
 #include "rclcpp/macros.hpp"
 #include "rclcpp_lifecycle/state.hpp"
 
@@ -33,9 +34,10 @@ struct WheelState
   double position = 0.0;          ///< Cumulative position in radians
   double velocity = 0.0;          ///< Current velocity in rad/s
   double velocity_command = 0.0;  ///< Commanded velocity in rad/s
+  double temperature_d = 0.0;     ///< Temperature in °C (double for state interface)
+  double torque_current_d = 0.0;  ///< Raw torque current (double for state interface)
+  double error_code_d = 0.0;      ///< Error code (double for state interface)
   int last_raw_pos = -1;          ///< Last raw position for wrap detection (-1 = uninitialized)
-  int temperature = 0;            ///< Last known temperature in °C
-  int error = 0;                  ///< Last error code
 };
 
 /// ros2_control SystemInterface for 4x DDSM115 motors via ESP32 Driver HAT.
@@ -89,8 +91,12 @@ private:
   int acceleration_ = 3;
   double overtemp_threshold_ = 80.0;
 
+  // Persistent clock for RCLCPP_*_THROTTLE macros (avoids dangling-reference segfault)
+  rclcpp::Clock steady_clock_{RCL_STEADY_TIME};
+
   // Temperature query rotation: query one motor per N read() cycles
   int temp_query_counter_ = 0;
+  int temp_query_wheel_ = 0;  ///< Which wheel to query next
   static constexpr int kTempQueryInterval = 60;  // ~3s at 20Hz
 };
 

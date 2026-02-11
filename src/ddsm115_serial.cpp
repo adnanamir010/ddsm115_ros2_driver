@@ -144,8 +144,8 @@ std::optional<std::string> DDSM115Serial::read_response(int timeout_ms)
     return std::nullopt;
   }
 
-  std::string response;
-  response.reserve(256);
+  std::string buffer;
+  buffer.reserve(512);
 
   struct pollfd pfd;
   pfd.fd = fd_;
@@ -185,16 +185,49 @@ std::optional<std::string> DDSM115Serial::read_response(int timeout_ms)
       continue;
     }
 
-    response.append(buf, static_cast<size_t>(n));
+    buffer.append(buf, static_cast<size_t>(n));
 
-    // Check for complete response (newline-terminated)
-    auto nl_pos = response.find('\n');
-    if (nl_pos != std::string::npos) {
-      return response.substr(0, nl_pos);
+    // The ESP32 firmware sends a JSON line followed by a raw hex debug line.
+    // Extract all complete lines and return the first one starting with '{'.
+    std::string::size_type search_from = 0;
+    while (true) {
+      auto nl_pos = buffer.find('\n', search_from);
+      if (nl_pos == std::string::npos) {
+        break;
+      }
+
+      std::string line = buffer.substr(search_from, nl_pos - search_from);
+      // Strip trailing \r
+      if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+      }
+
+      search_from = nl_pos + 1;
+
+      // Return the first JSON line
+      if (!line.empty() && line.front() == '{') {
+        // Consume everything we've processed from the buffer
+        // (discard remaining debug lines)
+        if (search_from < buffer.size()) {
+          // Drain any remaining complete lines from the buffer
+          // by reading a bit more to clear the debug line
+          auto extra_remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+          if (extra_remaining.count() > 0) {
+            int extra_timeout = std::min(static_cast<int>(extra_remaining.count()), 20);
+            int r = poll(&pfd, 1, extra_timeout);
+            if (r > 0) {
+              char drain[256];
+              ::read(fd_, drain, sizeof(drain));  // discard trailing debug line
+            }
+          }
+        }
+        return line;
+      }
     }
 
     // Guard against garbage flooding
-    if (response.size() > 1024) {
+    if (buffer.size() > 1024) {
       std::cerr << "Response too large, discarding" << std::endl;
       return std::nullopt;
     }
@@ -289,9 +322,9 @@ bool DDSM115Serial::set_mode(int id, int mode)
     return false;
   }
 
-  // Mode change returns feedback
-  auto resp = read_response(200);
-  return resp.has_value();
+  // Mode change returns a raw hex debug line (no JSON) — just drain it
+  read_response(300);
+  return true;
 }
 
 std::optional<MotorFeedback> DDSM115Serial::set_speed(int id, int rpm, int acceleration)
